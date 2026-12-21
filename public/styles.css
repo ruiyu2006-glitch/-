@@ -571,5 +571,3 @@ body.demo-on .container { z-index: auto; }
 .demo-card[data-side="center"] { width: min(540px, calc(100% - 32px)); }
 .demo-card[data-side="center"] .demo-qr svg { width: 200px; height: 200px; }
 .demo-card[data-side="center"] .demo-url { font-size: 16px; }
-.btn-show { text-decoration: none; background: transparent; color: var(--sun, #f2b443); border-color: var(--sun, #f2b443); font-size: 14px; padding: 7px 16px; border-radius: 999px; }
-.btn-show:hover { background: rgba(242, 180, 67, .12); border-color: var(--sun, #f2b443); }
