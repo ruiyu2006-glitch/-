@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>三題分流照護系統｜社會衰弱組實作原型</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <div class="eyebrow">社會衰弱組・教學實作原型</div>
+      <h1>三題分流照護系統</h1>
+      <p class="sub">Hughes 三題孤獨量表初篩　→　依單題類型分流　→　FHIR R4／TW Core 留存　→　3 個月複評</p>
+    </div>
+    <div class="demo-pill">全程虛構個案・可離線展示</div>
+  </header>
+
+  <nav class="tabs">
+    <button type="button" class="tab-btn active" data-tab="tab-workbench"><span class="tab-no">01</span>初評與分流</button>
+    <button type="button" class="tab-btn" data-tab="tab-dashboard"><span class="tab-no">02</span>據點追蹤</button>
+    <button type="button" class="tab-btn" data-tab="tab-fhir"><span class="tab-no">03</span>FHIR 輸出與驗證</button>
+  </nav>
+
+  <main class="container">
+    <!-- ============ TAB 1 ============ -->
+    <section id="tab-workbench" class="tab-panel active">
+      <div class="scenario-bar">
+        <span class="scenario-lbl">虛構情境</span>
+        <div class="scenario-btns">
+          <button type="button" class="chip-btn" data-preset="caseA">A　王美玉 78 歲・3/3 完整 7 分</button>
+          <button type="button" class="chip-btn" data-preset="caseB">B　陳建國 74 歲・2/3 估分 4.5</button>
+          <button type="button" class="chip-btn" data-preset="caseC">C　林阿嬤 83 歲・婉拒作答</button>
+          <button type="button" class="chip-btn" data-preset="blank">＋ 新個案</button>
+        </div>
+      </div>
+
+      <!-- 使用流程（簡報 p41） -->
+      <ol class="flow" id="flow">
+        <li class="flow-step" data-step="1">
+          <div class="flow-no">01</div>
+          <div class="flow-name">使用者</div>
+          <div class="flow-state" id="flow-1"></div>
+        </li>
+        <li class="flow-step" data-step="2">
+          <div class="flow-no">02</div>
+          <div class="flow-name">觸發條件</div>
+          <div class="flow-state" id="flow-2"></div>
+        </li>
+        <li class="flow-step" data-step="3">
+          <div class="flow-no">03</div>
+          <div class="flow-name">操作步驟</div>
+          <div class="flow-state" id="flow-3"></div>
+        </li>
+        <li class="flow-step" data-step="4">
+          <div class="flow-no">04</div>
+          <div class="flow-name">後續處理</div>
+          <div class="flow-state" id="flow-4"></div>
+        </li>
+      </ol>
+
+      <div class="workbench-grid">
+        <!-- A. 個案與三題 -->
+        <div class="panel">
+          <div class="panel-head">
+            <h2>個案與三題量表</h2>
+            <button type="button" id="btn-elder-mode" class="btn btn-accent btn-sm">長者自填模式</button>
+          </div>
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="inp-caseId">去識別代碼</label>
+              <input id="inp-caseId" type="text" />
+            </div>
+            <div class="field">
+              <label for="inp-name">代稱（虛構）</label>
+              <input id="inp-name" type="text" />
+            </div>
+            <div class="field">
+              <label for="inp-age">年齡（對象 ≥65 歲）</label>
+              <input id="inp-age" type="number" min="18" max="115" />
+            </div>
+            <div class="field">
+              <label for="inp-gender">性別</label>
+              <select id="inp-gender">
+                <option value="female">女</option>
+                <option value="male">男</option>
+                <option value="unknown">未填</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="inp-nurse">施測人員</label>
+              <input id="inp-nurse" type="text" />
+            </div>
+            <div class="field">
+              <label for="inp-living">居住與生活脈絡</label>
+              <input id="inp-living" type="text" placeholder="例：與家人同住但白天獨自在家" />
+            </div>
+          </div>
+
+          <div id="questions-host"></div>
+
+          <label class="decline-box">
+            <input id="inp-declined" type="checkbox" />
+            <span>長者婉拒作答（標記 asked-declined，不補 0 分）</span>
+          </label>
+        </div>
+
+        <!-- B. 判讀與分流 -->
+        <div class="panel">
+          <div class="panel-head">
+            <h2>判讀與分流</h2>
+            <span class="tag">LOINC 106421-1</span>
+          </div>
+
+          <div id="score-hero" class="score-hero">
+            <div>
+              <div id="score-badge" class="status-badge"></div>
+              <div id="score-num" class="score-num"></div>
+              <div id="score-sub" class="score-sub"></div>
+            </div>
+            <div class="score-scale" id="score-scale"></div>
+          </div>
+
+          <div class="sub-h">觸發條件</div>
+          <div id="trigger-host" class="trigger-list"></div>
+
+          <div class="sub-h">依單題類型選定措施 <span class="hint">與長者討論後勾選</span></div>
+          <div id="pathway-host"></div>
+
+          <div id="rule-alert" class="note-line"></div>
+        </div>
+
+        <!-- C. 意願與後續處理 -->
+        <div class="panel">
+          <div class="panel-head">
+            <h2>長者意願與後續處理</h2>
+          </div>
+
+          <p class="note-line">總分 ≥6 僅為初篩提示，不作診斷；轉介或聯絡家屬前須先確認長者本人意願。</p>
+
+          <div class="consent-box">
+            <label class="chk-row">
+              <input id="chk-discuss" type="checkbox" />
+              <span>願意進一步討論日常陪伴與社交感受</span>
+            </label>
+            <label class="chk-row">
+              <input id="chk-refer" type="checkbox" />
+              <span><strong>同意</strong>連結社區資源或轉介（產生 FHIR ServiceRequest）</span>
+            </label>
+            <label class="chk-row">
+              <input id="chk-family" type="checkbox" />
+              <span><strong>同意</strong>通知家屬並提供陪伴指引</span>
+            </label>
+            <label class="chk-row">
+              <input id="chk-norefer" type="checkbox" />
+              <span>目前暫不希望轉介（維持一般關懷）</span>
+            </label>
+          </div>
+
+          <div id="family-lock" class="lock-banner lock-closed"></div>
+
+          <div class="field">
+            <label for="inp-followup">複評時間</label>
+            <select id="inp-followup">
+              <option value="3">約 3 個月後複評</option>
+              <option value="6">約 6 個月後複評</option>
+            </select>
+          </div>
+          <div class="recheck" id="recheck-box"></div>
+
+          <div class="action-col">
+            <button type="button" id="btn-save-case" class="btn btn-primary">儲存至據點追蹤清單</button>
+            <button type="button" id="btn-goto-fhir" class="btn">查看此個案 FHIR JSON →</button>
+          </div>
+        </div>
+      </div>
+
+      <p class="foot-note">缺答不等於不孤獨，不補 0 分。量表只供初篩，不作診斷；若發現明顯情緒困擾或安全疑慮，立即由專業人員評估。</p>
+    </section>
+
+    <!-- ============ TAB 2 ============ -->
+    <section id="tab-dashboard" class="tab-panel">
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-l">量表完成率</div>
+          <div id="kpi-complete" class="kpi-v">0%</div>
+          <div id="kpi-complete-sub" class="kpi-s"></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-l">高孤獨提示率（≥6 分）</div>
+          <div id="kpi-high" class="kpi-v kv-red">0%</div>
+          <div id="kpi-high-sub" class="kpi-s"></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-l">篩檢到轉介時間</div>
+          <div id="kpi-days" class="kpi-v">—</div>
+          <div id="kpi-days-sub" class="kpi-s"></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-l">複評分數變化</div>
+          <div id="kpi-delta" class="kpi-v kv-green">—</div>
+          <div id="kpi-delta-sub" class="kpi-s"></div>
+        </div>
+      </div>
+
+      <div class="dash-grid">
+        <div class="panel">
+          <div class="panel-head"><h2>觸發條件分布</h2></div>
+          <div id="dash-triggers"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2>單題「常常」與照護方向</h2></div>
+          <div id="dash-item-bars"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>個案追蹤清單</h2>
+          <div class="filter-row">
+            <button type="button" class="chip-btn on" data-filter="all">全部</button>
+            <button type="button" class="chip-btn" data-filter="care">啟動照護</button>
+            <button type="button" class="chip-btn" data-filter="followup">進一步關懷</button>
+            <button type="button" class="chip-btn" data-filter="manual">人工追蹤</button>
+            <button type="button" id="btn-reset-demo" class="chip-btn danger">重設虛構個案</button>
+          </div>
+        </div>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead>
+              <tr>
+                <th>個案</th>
+                <th>年齡／性別</th>
+                <th>判讀</th>
+                <th>觸發條件</th>
+                <th>選定措施</th>
+                <th>本人意願</th>
+                <th>複評</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="dash-tbody"></tbody>
+          </table>
+        </div>
+        <p class="foot-note">「複評分數變化」只計算有前次分數的虛構個案；評估指標依簡報 p44：量表完成率、篩檢到轉介時間、介入後分數下降幅度。</p>
+      </div>
+    </section>
+
+    <!-- ============ TAB 3 ============ -->
+    <section id="tab-fhir" class="tab-panel">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>HL7 FHIR R4／TW Core IG Bundle</h2>
+          <span class="tag">LOINC 106418-7・106421-1</span>
+        </div>
+        <div class="fhir-bar">
+          <div id="fhir-meta-summary" class="fhir-meta"></div>
+          <div class="filter-row">
+            <label class="inline-chk">
+              <input id="chk-twcore" type="checkbox" />
+              <span>附加 TW Core <code>meta.profile</code></span>
+            </label>
+            <button type="button" id="btn-copy-json" class="btn btn-sm">複製 JSON</button>
+            <button type="button" id="btn-download-json" class="btn btn-sm">下載 .json</button>
+            <button type="button" id="btn-live-validate" class="btn btn-sm btn-primary">HAPI FHIR R4 $validate</button>
+          </div>
+        </div>
+        <pre id="fhir-json-out" class="code-viewer"></pre>
+        <div id="val-output" class="val-result" style="display:none;"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 長者自填模式 -->
+  <div id="elder-overlay" class="elder-overlay" hidden>
+    <div class="elder-card">
+      <div class="elder-top">
+        <span id="elder-progress">第 1 題／共 3 題</span>
+        <button type="button" id="elder-close" class="elder-x" aria-label="關閉">×</button>
+      </div>
+      <div class="elder-lead">最近這段時間，</div>
+      <div id="elder-q" class="elder-q"></div>
+      <div class="elder-opts">
+        <button type="button" class="elder-opt" data-ev="1">幾乎沒有</button>
+        <button type="button" class="elder-opt" data-ev="2">有時</button>
+        <button type="button" class="elder-opt" data-ev="3">常常</button>
+      </div>
+      <button type="button" class="elder-skip" data-ev="null">這題先不回答</button>
+      <div id="elder-done" class="elder-done" hidden>
+        <div class="elder-q">謝謝您的回答！</div>
+        <p>接下來請交給據點人員或護理師，一起看看結果。</p>
+        <button type="button" id="elder-finish" class="btn btn-primary">交給工作人員</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="fhir_engine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

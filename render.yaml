@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: loneliness-triage
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
