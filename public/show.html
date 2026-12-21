@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>開場動畫｜三題分流照護系統</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap" />
+  <style>
+    :root {
+      --night: #1b130f;
+      --night-2: #2a1d17;
+      --house: #3a2920;
+      --house-2: #463226;
+      --honey: #f2b443;
+      --glow: #ffd27a;
+      --dark-win: #241a15;
+      --cream: #f6ead9;
+      --muted: #b9a594;
+      --red: #e0583f;
+      --grey: #7b6c62;
+      --blue: #8fb3c9;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--night); color: var(--cream); overflow: hidden; }
+    body { font-family: "Noto Sans TC", "Microsoft JhengHei", sans-serif; cursor: default; user-select: none; }
+
+    .stage { position: fixed; inset: 0; }
+    #sky { position: absolute; inset: 0; transition: opacity .9s ease; }
+    #cv { position: absolute; inset: 0; transition: opacity .9s ease; }
+    .hide { opacity: 0; pointer-events: none; }
+
+    .cap { position: absolute; left: 6vw; top: 7vh; max-width: 62vw; z-index: 5; }
+    .cap-k { font-size: clamp(13px, 1.2vw, 18px); color: var(--honey); font-weight: 700; letter-spacing: .06em; min-height: 1.4em; }
+    .cap-t { font-size: clamp(30px, 4.2vw, 68px); font-weight: 900; line-height: 1.12; margin: 8px 0 12px; }
+    .cap-s { font-size: clamp(15px, 1.45vw, 23px); color: var(--muted); line-height: 1.65; max-width: 48em; }
+    .cap > * { transition: opacity .5s ease, transform .5s ease; }
+    .cap.swap > * { opacity: 0; transform: translateY(8px); }
+
+    .big { position: absolute; right: 6vw; top: 7vh; text-align: right; z-index: 5; transition: opacity .5s ease; }
+    .big-v { font-size: clamp(48px, 7vw, 120px); font-weight: 900; color: var(--honey); line-height: 1; font-variant-numeric: tabular-nums; }
+    .big-l { font-size: clamp(13px, 1.2vw, 18px); color: var(--muted); margin-top: 6px; }
+
+    .lbl { position: absolute; z-index: 4; transform: translate(-50%, 0); text-align: center; opacity: 0; transition: opacity .6s ease .7s; white-space: nowrap; }
+    .lbl.show { opacity: 1; }
+    .lbl b { display: block; font-size: clamp(20px, 2.2vw, 36px); font-weight: 900; color: var(--cream); font-variant-numeric: tabular-nums; }
+    .lbl span { display: block; font-size: clamp(12px, 1.05vw, 16px); color: var(--muted); }
+    .lbl.l-red b { color: var(--red); }
+    .lbl.l-honey b { color: var(--honey); }
+    .lbl.l-grey b { color: #a99a8f; }
+    .lbl.left { transform: none; text-align: left; }
+
+    .foot { position: absolute; left: 6vw; right: 6vw; bottom: 3.2vh; display: flex; justify-content: space-between; align-items: center; z-index: 6; font-size: 13px; color: #8a776a; }
+    .dots { display: flex; gap: 6px; }
+    .dots i { width: 8px; height: 8px; border-radius: 50%; background: #4a3a30; }
+    .dots i.on { background: var(--honey); }
+    .src { max-width: 60%; }
+    .go {
+      position: absolute; left: 6vw; top: calc(7vh + 21vw * .5 + 150px); z-index: 7;
+      display: none; background: var(--honey); color: var(--night); font: inherit; font-weight: 900;
+      font-size: clamp(16px, 1.4vw, 22px); padding: 14px 30px; border-radius: 999px; text-decoration: none;
+    }
+    .go.show { display: inline-block; }
+    .hint { position: absolute; right: 6vw; bottom: 3.2vh; }
+
+    /* skyline */
+    .win { transition: fill .6s ease, filter .6s ease; }
+    .win.lit { fill: var(--glow); filter: url(#glow); }
+    .win.off { fill: var(--dark-win); filter: none; }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  </style>
+</head>
+<body>
+  <div class="stage" id="stage">
+    <svg id="sky" aria-hidden="true"></svg>
+    <canvas id="cv" class="hide"></canvas>
+    <div id="labels"></div>
+
+    <div class="cap" id="cap">
+      <div class="cap-k" id="cap-k"></div>
+      <div class="cap-t" id="cap-t"></div>
+      <div class="cap-s" id="cap-s"></div>
+    </div>
+    <div class="big" id="big"><div class="big-v" id="big-v"></div><div class="big-l" id="big-l"></div></div>
+    <a class="go" id="go" href="index.html?demo">進入系統展示 →</a>
+
+    <div class="foot">
+      <div class="src">資料：HRS 2022 彙總結果（本組 SAS 分析，65 歲以上受訪者）。點點面積與人數成正比。</div>
+      <div class="dots" id="dots"></div>
+    </div>
+  </div>
+
+  <script>
+  {
+    /* ---------- 真實彙總數字（07_SAS實機純彙總輸出） ---------- */
+    const N = {
+      total: 8975,
+      scored: 2791, complete: 2759, prorated: 32,
+      noScore: 6184, notSelected: 3851, incomplete: 2001, proxy: 304, other: 28,
+      high: 661, highProrated: 10,
+      oftenA: 282, oftenB: 152, oftenC: 160
+    };
+    const pct = (a, b) => (a / b * 100).toFixed(1);
+
+    const COL = {
+      base: [242, 180, 67], cream: [246, 234, 217], red: [224, 88, 63], grey: [92, 78, 69],
+      dim: [70, 58, 50], blue: [143, 179, 201], amber: [236, 150, 60], green: [150, 190, 120]
+    };
+
+    /* ---------- skyline：100 扇窗 ---------- */
+    const sky = document.getElementById("sky");
+    const NS = "http://www.w3.org/2000/svg";
+    let wins = [];
+    let darkSet = [];
+
+    function el(tag, attrs, parent) {
+      const e = document.createElementNS(NS, tag);
+      for (const k in attrs) e.setAttribute(k, attrs[k]);
+      (parent || sky).appendChild(e);
+      return e;
+    }
+
+    function buildSky() {
+      const W = innerWidth, H = innerHeight;
+      sky.setAttribute("viewBox", `0 0 ${W} ${H}`);
+      sky.innerHTML = "";
+      const defs = el("defs", {});
+      const f = el("filter", { id: "glow", x: "-80%", y: "-80%", width: "260%", height: "260%" }, defs);
+      el("feGaussianBlur", { stdDeviation: "3", result: "b" }, f);
+      const m = el("feMerge", {}, f);
+      el("feMergeNode", { in: "b" }, m);
+      el("feMergeNode", { in: "SourceGraphic" }, m);
+
+      // 星星與月亮
+      let seed = 7;
+      const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+      for (let i = 0; i < 70; i++) el("circle", { cx: rnd() * W, cy: rnd() * H * .45, r: rnd() * 1.4 + .3, fill: "#f6ead9", opacity: (rnd() * .5 + .2).toFixed(2) });
+      el("circle", { cx: W * .66, cy: H * .38, r: Math.min(W, H) * .06, fill: "#f6e3c0", opacity: .9 });
+      el("circle", { cx: W * .66 + Math.min(W, H) * .026, cy: H * .38 - Math.min(W, H) * .018, r: Math.min(W, H) * .053, fill: "var(--night)" });
+
+      // 地面
+      const groundY = H * .9;
+      el("rect", { x: 0, y: groundY, width: W, height: H - groundY, fill: "#140e0b" });
+
+      // 房子：從左到右排，窗戶總數剛好 100
+      wins = [];
+      const target = 100;
+      const unit = Math.max(16, Math.min(W / 60, H / 26));
+      let x = W * .02;
+      let k = 0;
+      const shapes = [[3, 3], [2, 4], [4, 2], [3, 4], [2, 3], [4, 3], [2, 2], [3, 2]];
+      const houses = [];
+      while (wins.length + 0 < target) {
+        let [c, r] = shapes[k % shapes.length];
+        const left = target - wins.length;
+        if (c * r > left) { r = Math.max(1, Math.floor(left / c)); if (c * r > left) { c = left; r = 1; } }
+        const hw = c * unit * 1.25 + unit * .9;
+        const hh = r * unit * 1.35 + unit * 1.1;
+        houses.push({ x, c, r, hw, hh, roof: k % 3 !== 1 });
+        for (let i = 0; i < c * r; i++) wins.push(null);
+        x += hw + unit * (k % 2 ? .5 : 1.1);
+        k++;
+      }
+      const scale = (W * .96) / x;
+      wins = [];
+      houses.forEach((h, hi) => {
+        const hx = W * .02 + (h.x - W * .02) * scale;
+        const hw = h.hw * scale, hh = h.hh * scale, u = unit * scale;
+        const y = groundY - hh;
+        el("rect", { x: hx, y, width: hw, height: hh, fill: hi % 2 ? "var(--house)" : "var(--house-2)" });
+        if (h.roof) el("path", { d: `M${hx - u * .3} ${y} L${hx + hw / 2} ${y - u * 1.4} L${hx + hw + u * .3} ${y} Z`, fill: hi % 2 ? "var(--house)" : "var(--house-2)" });
+        else el("rect", { x: hx - u * .2, y: y - u * .35, width: hw + u * .4, height: u * .35, fill: "#2f221b" });
+        for (let rr = 0; rr < h.r; rr++) for (let cc = 0; cc < h.c; cc++) {
+          const w = el("rect", {
+            x: hx + u * .45 + cc * u * 1.25, y: y + u * .55 + rr * u * 1.35,
+            width: u * .8, height: u * .9, rx: u * .1, class: "win lit"
+          });
+          wins.push(w);
+        }
+      });
+      // 23.7% → 100 扇窗中 24 扇（固定亂序，重繪時一致）
+      const order = wins.map((_, i) => i);
+      let s2 = 11;
+      const r2 = () => ((s2 = (s2 * 9301 + 49297) % 233280) / 233280);
+      for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(r2() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+      darkSet = order.slice(0, Math.round(N.high / N.scored * 100));
+    }
+
+    let timers = [];
+    const clearTimers = () => { timers.forEach(clearTimeout); timers = []; };
+
+    function setWindows(mode) {
+      clearTimers();
+      if (mode === "lit") wins.forEach((w) => w.setAttribute("class", "win lit"));
+      if (mode === "dim") {
+        wins.forEach((w) => w.setAttribute("class", "win lit"));
+        darkSet.forEach((i, k) => timers.push(setTimeout(() => wins[i].setAttribute("class", "win off"), 700 + k * 170)));
+      }
+      if (mode === "dark") darkSet.forEach((i) => wins[i].setAttribute("class", "win off"));
+      if (mode === "relight") {
+        darkSet.forEach((i) => wins[i].setAttribute("class", "win off"));
+        darkSet.forEach((i, k) => timers.push(setTimeout(() => wins[i].setAttribute("class", "win lit"), 900 + k * 140)));
+      }
+    }
+
+    /* ---------- 點點分流 ---------- */
+    const cv = document.getElementById("cv");
+    const ctx = cv.getContext("2d");
+    let DPR = 1, W = 0, H = 0, SP = 4, R = 1.5;
+    const dots = [];
+
+    // 每一點的屬性：依真實人數建立
+    (function makeDots() {
+      const push = (n, a) => { for (let i = 0; i < n; i++) dots.push({ ...a }); };
+      push(N.high - N.highProrated, { scored: "complete", high: true });
+      push(N.complete - (N.high - N.highProrated), { scored: "complete", high: false });
+      push(N.highProrated, { scored: "prorated", high: true });
+      push(N.prorated - N.highProrated, { scored: "prorated", high: false });
+      push(N.notSelected, { miss: "notSelected" });
+      push(N.incomplete, { miss: "incomplete" });
+      push(N.proxy, { miss: "proxy" });
+      push(N.other, { miss: "other" });
+      // 「常常」人次：另外的點，最後一幕才出現
+      push(N.oftenA, { often: "a", extra: true });
+      push(N.oftenB, { often: "b", extra: true });
+      push(N.oftenC, { often: "c", extra: true });
+      let s = 3;
+      const r = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
+      dots.forEach((d) => { d.rand = r(); d.x = 0; d.y = 0; d.c = COL.base.slice(); d.a = 0; });
+    })();
+
+    // 把 n 個點排成方塊：回傳第 i 點位置
+    function block(n, cx, cy, align) {
+      const cols = Math.max(1, Math.ceil(Math.sqrt(n * 1.5)));
+      const rows = Math.ceil(n / cols);
+      const w = (cols - 1) * SP, h = (rows - 1) * SP;
+      const x0 = align === "left" ? cx : cx - w / 2;
+      const y0 = cy - h / 2;
+      return { w, h, x0, y0, pos: (i) => [x0 + (i % cols) * SP, y0 + Math.floor(i / cols) * SP] };
+    }
+
+    function resize() {
+      DPR = Math.min(2, devicePixelRatio || 1);
+      W = innerWidth; H = innerHeight;
+      cv.width = W * DPR; cv.height = H * DPR;
+      cv.style.width = W + "px"; cv.style.height = H + "px";
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      // 點距依螢幕大小：8,975 點的方塊約佔寬度 30%
+      SP = Math.max(3, Math.min(6, (W * .3) / Math.sqrt(N.total * 1.5)));
+      R = SP * .36;
+      buildSky();
+    }
+
+    // 各幕：groups = [{test, cx, cy, color, label, sub, cls, align}]
+    function layoutFor(stageKey) {
+      const cy = H * .6;
+      const g = [];
+      const mk = (test, cx, cyy, color, label, sub, cls, align) => g.push({ test, cx, cy: cyy, color, label, sub, cls, align });
+      const isMain = (d) => !d.extra;
+      if (stageKey === "all") {
+        mk(isMain, W * .5, cy, COL.base, `${N.total.toLocaleString()} 位`, "65 歲以上受訪者", "l-honey");
+      }
+      if (stageKey === "split") {
+        mk((d) => !d.extra && d.scored, W * .3, cy, COL.base, `${N.scored.toLocaleString()} 位`, `有孤獨分數（${pct(N.scored, N.total)}%）`, "l-honey");
+        mk((d) => !d.extra && d.miss, W * .66, cy, COL.dim, `${N.noScore.toLocaleString()} 位`, `沒有分數（${pct(N.noScore, N.total)}%）`, "l-grey");
+      }
+      if (stageKey === "missing") {
+        mk((d) => !d.extra && d.scored, W * .16, cy, COL.base, `${N.scored.toLocaleString()}`, "有分數", "l-honey");
+        mk((d) => d.miss === "notSelected", W * .42, cy, COL.dim, N.notSelected.toLocaleString(), "未抽到社會問卷", "l-grey");
+        mk((d) => d.miss === "incomplete", W * .65, cy, COL.dim, N.incomplete.toLocaleString(), "具資格但未完成", "l-grey");
+        mk((d) => d.miss === "proxy", W * .82, cy, COL.blue, N.proxy.toLocaleString(), "代答或住機構・平均 81.6 歲", "");
+        mk((d) => d.miss === "other", W * .93, cy, COL.dim, N.other.toLocaleString(), "其他", "l-grey");
+      }
+      if (stageKey === "scored") {
+        mk((d) => d.scored === "complete", W * .24, cy, COL.base, N.complete.toLocaleString(), "三題完整 → 直接計分", "l-honey");
+        mk((d) => d.scored === "prorated", W * .45, cy, COL.amber, N.prorated.toLocaleString(), "答兩題 → 按比例估分", "l-honey");
+        mk((d) => d.miss, W * .74, cy, COL.dim, N.noScore.toLocaleString(), "無分數：不補 0 分 → 人工追蹤", "l-grey");
+      }
+      if (stageKey === "high") {
+        mk((d) => d.scored && d.high, W * .2, cy, COL.red, `${N.high} 位`, `總分 ≥6（${pct(N.high, N.scored)}%）→ 啟動照護`, "l-red");
+        mk((d) => d.scored && !d.high, W * .45, cy, COL.base, `${(N.scored - N.high).toLocaleString()} 位`, "3–5 分 → 一般關懷", "l-honey");
+        mk((d) => d.miss, W * .74, cy, COL.dim, N.noScore.toLocaleString(), "無分數 → 人工追蹤", "l-grey");
+      }
+      if (stageKey === "often") {
+        mk((d) => d.scored && d.high, W * .2, cy, COL.red, `${N.high} 位`, "≥6 分", "l-red");
+        mk((d) => d.often === "a", W * .46, H * .44, COL.base, `${N.oftenA} 人`, "缺乏陪伴「常常」→ 穩定陪伴", "l-honey left", "left");
+        mk((d) => d.often === "b", W * .46, H * .6, COL.amber, `${N.oftenB} 人`, "覺得被排除「常常」→ 促進融入", "l-honey left", "left");
+        mk((d) => d.often === "c", W * .46, H * .76, COL.green, `${N.oftenC} 人`, "與他人隔絕「常常」→ 重建連結", "l-honey left", "left");
+      }
+      return g;
+    }
+
+    let anim = null;
+    function goStage(stageKey, instant) {
+      const groups = layoutFor(stageKey);
+      const labels = document.getElementById("labels");
+      labels.innerHTML = "";
+      const now = performance.now();
+      // 「常常」點從 ≥6 的方塊附近飛出
+      const highBlock = stageKey === "often" ? block(N.high, W * .2, H * .6) : null;
+      groups.forEach((gr) => {
+        const members = dots.filter(gr.test);
+        // 依 rand 排序讓顏色混在一起時位置也打散
+        members.sort((a, b) => a.rand - b.rand);
+        const b = block(members.length, gr.cx, gr.cy, gr.align);
+        members.forEach((d, i) => {
+          const [tx, ty] = b.pos(i);
+          if (d.extra && d.a === 0 && highBlock) { const [hx, hy] = highBlock.pos(Math.floor(d.rand * N.high)); d.x = hx; d.y = hy; }
+          d.sx = d.x; d.sy = d.y; d.tx = tx; d.ty = ty;
+          d.sc = d.c.slice(); d.tc = gr.color;
+          d.sa = d.a; d.ta = 1;
+          d.delay = instant ? 0 : d.rand * 700;
+          d.dur = instant ? 1 : 1200;
+        });
+        if (gr.label || gr.sub) {
+          const l = document.createElement("div");
+          l.className = `lbl ${gr.cls || ""}`;
+          const top = b.y0 + b.h + SP * 3 + 6;
+          l.style.left = (gr.align === "left" ? b.x0 + b.w + SP * 4 + 12 : gr.cx) + "px";
+          l.style.top = (gr.align === "left" ? gr.cy - 22 : top) + "px";
+          l.innerHTML = `<b>${gr.label}</b><span>${gr.sub}</span>`;
+          labels.appendChild(l);
+          setTimeout(() => l.classList.add("show"), 30);
+        }
+      });
+      // 不在任何群組的點（例如「常常」點在前幾幕）淡出
+      dots.forEach((d) => {
+        if (!groups.some((gr) => gr.test(d))) {
+          d.sx = d.x; d.sy = d.y; d.tx = d.x; d.ty = d.y; d.sc = d.c.slice(); d.tc = d.c; d.sa = d.a; d.ta = 0; d.delay = 0; d.dur = instant ? 1 : 500;
+        }
+      });
+      anim = now;
+      if (!raf) raf = requestAnimationFrame(tick);
+    }
+
+    const ease = (t) => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+    let raf = 0;
+    function tick(t) {
+      ctx.clearRect(0, 0, W, H);
+      let busy = false;
+      for (const d of dots) {
+        const p = Math.max(0, Math.min(1, (t - anim - d.delay) / d.dur));
+        if (p < 1) busy = true;
+        const e = ease(p);
+        d.x = d.sx + (d.tx - d.sx) * e;
+        d.y = d.sy + (d.ty - d.sy) * e;
+        d.a = d.sa + (d.ta - d.sa) * e;
+        d.c = [0, 1, 2].map((k) => d.sc[k] + (d.tc[k] - d.sc[k]) * e);
+        if (d.a <= .01) continue;
+        ctx.globalAlpha = d.a;
+        ctx.fillStyle = `rgb(${d.c[0] | 0},${d.c[1] | 0},${d.c[2] | 0})`;
+        ctx.fillRect(d.x - R, d.y - R, R * 2, R * 2);
+      }
+      ctx.globalAlpha = 1;
+      raf = busy ? requestAnimationFrame(tick) : 0;
+    }
+
+    /* ---------- 腳本 ---------- */
+    const STEPS = [
+      { mode: "sky", win: "lit", k: "社會衰弱組", t: "一個社區，100 扇窗", s: "每一扇亮著的窗，代表一位 65 歲以上的長者。", big: "", bl: "" },
+      { mode: "sky", win: "dim", k: "HRS 2022", t: "其中 24 扇，慢慢暗了", s: `有孤獨分數的 ${N.scored.toLocaleString()} 位長者中，${N.high} 位三題總分達 ≥6 分——將近每 4 位就有 1 位。`, big: `${pct(N.high, N.scored)}%`, bl: "孤獨感 ≥6 分" },
+      { mode: "dots", stage: "all", k: "回到真實資料", t: "把 8,975 位長者全部放進來", s: "每一個點是一位 HRS 2022 的 65 歲以上受訪者。", big: N.total.toLocaleString(), bl: "位長者" },
+      { mode: "dots", stage: "split", k: "第一個問題", t: "近七成長者，根本沒有孤獨分數", s: "沒有分數不代表不孤獨：可能沒被抽到、沒答完，或無法自己回答。", big: `${pct(N.noScore, N.total)}%`, bl: "沒有分數" },
+      { mode: "dots", stage: "missing", k: "缺答不等於不孤獨", t: "最難回答的人，最需要被看見", s: "代答或住機構的長者平均 81.6 歲，比有分數的長者大了 6 歲以上。", big: "81.6", bl: "歲（代答或住機構）" },
+      { mode: "dots", stage: "scored", k: "三題分流：計分規則", t: "答兩題也能估分，沒答不補 0", s: "三題完整直接相加；只答兩題按比例估分並標示；少於兩題不計分，轉人工追蹤。", big: "3", bl: "題就能初篩" },
+      { mode: "dots", stage: "high", k: "觸發條件", t: `${N.high} 位長者，啟動照護`, s: "總分 ≥6 是初篩提示，不是診斷；轉介前一定先確認長者本人意願。", big: N.high.toString(), bl: "位達 ≥6 分" },
+      { mode: "dots", stage: "often", k: "依單題類型分流", t: "同樣孤獨，需要的幫助不一樣", s: "哪一題答「常常」，就走哪一條照護路徑（同一人可能不只一條）。", big: (N.oftenA + N.oftenB + N.oftenC).toString(), bl: "人次需要對應的照護" },
+      { mode: "sky", win: "relight", k: "三題分流照護系統", t: "讓每一扇暗掉的窗，都有人去敲門", s: "三題初篩 → 依題分流 → 本人同意後轉介 → 約 3 個月複評。", big: "", bl: "", go: true }
+    ];
+
+    let idx = -1;
+    const $ = (id) => document.getElementById(id);
+
+    function show(i) {
+      if (i < 0 || i >= STEPS.length || i === idx) return;
+      const st = STEPS[i];
+      const back = i < idx;
+      idx = i;
+      const cap = $("cap");
+      cap.classList.add("swap");
+      setTimeout(() => {
+        $("cap-k").textContent = st.k;
+        $("cap-t").textContent = st.t;
+        $("cap-s").textContent = st.s;
+        cap.style.maxWidth = st.big ? "" : "84vw";
+        $("big-v").textContent = st.big;
+        $("big-l").textContent = st.bl;
+        cap.classList.remove("swap");
+      }, 250);
+      $("go").classList.toggle("show", Boolean(st.go));
+      $("dots").innerHTML = STEPS.map((_, k) => `<i class="${k === idx ? "on" : ""}"></i>`).join("");
+      if (st.mode === "sky") {
+        sky.classList.remove("hide");
+        cv.classList.add("hide");
+        $("labels").innerHTML = "";
+        setWindows(back && st.win === "dim" ? "dark" : st.win);
+      } else {
+        clearTimers();
+        sky.classList.add("hide");
+        cv.classList.remove("hide");
+        const first = !dots[0].placed;
+        if (first) {
+          // 第一次：從畫面中央散開
+          dots.forEach((d) => { d.x = W * .5; d.y = H * .62; d.placed = true; });
+        }
+        goStage(st.stage, false);
+      }
+    }
+
+    resize();
+    show(0);
+
+    addEventListener("resize", () => {
+      resize();
+      const st = STEPS[idx];
+      if (st.mode === "sky") setWindows(st.win === "dim" || st.win === "relight" ? (st.win === "relight" ? "lit" : "dark") : "lit");
+      else goStage(st.stage, true);
+    });
+    addEventListener("keydown", (e) => {
+      if (["ArrowRight", "PageDown", " ", "Enter"].includes(e.key)) { e.preventDefault(); show(idx + 1); }
+      else if (["ArrowLeft", "PageUp", "Backspace"].includes(e.key)) { e.preventDefault(); show(idx - 1); }
+      else if (e.key === "f" || e.key === "F") { document.documentElement.requestFullscreen?.().catch(() => {}); }
+    });
+    $("stage").addEventListener("click", (e) => { if (e.target.closest("a")) return; show(idx + 1); });
+    $("stage").addEventListener("contextmenu", (e) => { e.preventDefault(); show(idx - 1); });
+  }
+  </script>
+</body>
+</html>
