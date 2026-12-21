@@ -108,6 +108,12 @@ function clean(c) {
     if (c[k] && !Number.isNaN(Date.parse(c[k]))) out[k] = new Date(c[k]).toISOString();
   }
   if ([3, 4, 5, 6, 7, 8, 9].includes(Number(c.prevScore))) out.prevScore = Number(c.prevScore);
+  if (Array.isArray(c.history)) {
+    out.history = c.history.slice(-12)
+      .filter((h) => h && !Number.isNaN(Date.parse(h.at)))
+      .map((h) => ({ at: new Date(h.at).toISOString(), score: [3, 4, 5, 6, 7, 8, 9].includes(Number(h.score)) ? Number(h.score) : null }));
+  }
+  if (["pending", "contacted", "joined", "declined"].includes(c.referralStatus)) out.referralStatus = c.referralStatus;
   return out;
 }
 

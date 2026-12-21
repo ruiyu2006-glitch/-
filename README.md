@@ -3,7 +3,7 @@
 社區高齡孤獨感三題量表（Hughes 3-item）初篩、依單題類型分流照護，並以 HL7 FHIR R4／TW Core IG 留存結果。全程只使用**虛構個案**，不含任何 HRS 個人層級資料，也未串接真實醫院系統。
 
 ## 檔案結構
-- `public/index.html`、`public/styles.css`：三頁籤介面（初評與分流、據點追蹤、FHIR 輸出與驗證）
+- `public/index.html`、`public/styles.css`、`public/theme.css`（可可蜂蜜主題與社區插畫）：三頁籤介面（初評與分流、據點追蹤、FHIR 輸出與驗證）
 - `public/fhir_engine.js`：計分規則（SAS `ROUNDE()` 同款 banker's rounding；3/3 完整、2/3 估分、<2 題 `dataAbsentReason` 三軌）、觸發條件、分流措施、FHIR Bundle 產生
 - `public/app.js`：前端互動；有後端時把個案存到資料庫，雙擊離線開啟時存在瀏覽器 localStorage
 - `server.js`：Express 後端，提供網頁與 `/api/cases`；設定 `DATABASE_URL` 時使用 Neon Postgres，否則用記憶體
@@ -15,6 +15,8 @@
 - 分流措施（簡報 p40）：缺乏陪伴 → 穩定陪伴；覺得被排除 → 促進融入；與他人隔絕 → 重建連結。勾選的措施寫入 FHIR `ServiceRequest.orderDetail`。
 - 長者自填模式：大字、一題一頁。
 - 據點追蹤（簡報 p44）：量表完成率、篩檢到轉介時間、複評分數變化。
+- 個案追蹤時間軸：在據點追蹤清單點「追蹤」，查看歷次分數走勢、轉介後狀態（待聯絡／已聯絡／已參加／未參加）與下次複評日。
+- 上台展示模式：按頁首「▶ 上台展示」或網址加 `?demo`，13 步導覽 A／B／C 情境、長者自填、追蹤與 FHIR 驗證；鍵盤 ← → 或簡報筆切換，首尾頁有網站 QR code。
 
 ## 開啟方式
 **離線展示**：雙擊 `public/index.html`（Chrome 或 Edge），不需安裝。

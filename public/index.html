@@ -5,15 +5,45 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>三題分流照護系統｜社會衰弱組實作原型</title>
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="theme.css" />
 </head>
 <body>
+  <!-- 背景裝飾 -->
+  <div class="deco" aria-hidden="true">
+    <svg class="deco-l" viewBox="0 0 260 420">
+      <path class="d-blob" d="M40 60c60-40 150-20 180 40s-10 120 10 180-60 130-140 110S-30 300 10 220 -20 100 40 60z"/>
+      <g class="d-dots"><circle cx="30" cy="40" r="4"/><circle cx="54" cy="40" r="4"/><circle cx="78" cy="40" r="4"/><circle cx="30" cy="64" r="4"/><circle cx="54" cy="64" r="4"/><circle cx="78" cy="64" r="4"/><circle cx="30" cy="88" r="4"/><circle cx="54" cy="88" r="4"/></g>
+      <g class="d-leaf"><path d="M120 400C130 320 150 260 200 200"/><path d="M150 300c-30-6-46-28-44-52 26 2 44 22 44 52z"/><path d="M168 262c24-14 50-8 62 12-22 14-48 10-62-12z"/><path d="M186 224c-20-16-22-42-6-60 18 16 20 40 6 60z"/></g>
+    </svg>
+    <svg class="deco-r" viewBox="0 0 240 360">
+      <path class="d-blob2" d="M200 20c50 30 40 120 20 170s10 120-50 150S40 320 50 250 0 150 50 90 150-10 200 20z"/>
+      <g class="d-ring"><circle cx="70" cy="300" r="26"/></g>
+      <g class="d-cup"><path d="M120 120h70v26a35 35 0 0 1-70 0z"/><path d="M190 128h10a12 12 0 0 1 0 24h-10"/><path d="M140 104c-6-8 6-14 0-22M160 104c-6-8 6-14 0-22"/></g>
+    </svg>
+  </div>
+
   <header class="topbar">
+    <svg class="skyline" viewBox="0 0 640 110" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">
+      <g class="sk">
+        <path d="M20 110V70l40-30 40 30v40z"/><rect x="48" y="84" width="22" height="26" class="sk-win"/>
+        <circle cx="140" cy="70" r="22"/><rect x="137" y="88" width="6" height="22"/>
+        <path d="M180 110V58l55-38 55 38v52z"/><rect x="204" y="70" width="18" height="18" class="sk-win"/><rect x="246" y="70" width="18" height="18" class="sk-win"/>
+        <circle cx="330" cy="62" r="9"/><path d="M318 110v-26a12 12 0 0 1 24 0v26z"/>
+        <circle cx="362" cy="66" r="8"/><path d="M352 110v-22a10 10 0 0 1 20 0v22z"/>
+        <rect x="390" y="92" width="70" height="6" rx="3"/><rect x="396" y="98" width="5" height="12"/><rect x="449" y="98" width="5" height="12"/>
+        <circle cx="500" cy="76" r="16"/><circle cx="520" cy="66" r="20"/><rect x="514" y="84" width="6" height="26"/>
+        <path d="M560 110V78l30-22 30 22v32z"/><rect x="580" y="88" width="16" height="22" class="sk-win"/>
+      </g>
+    </svg>
     <div>
       <div class="eyebrow">社會衰弱組・教學實作原型</div>
       <h1>三題分流照護系統</h1>
       <p class="sub">Hughes 三題孤獨量表初篩　→　依單題類型分流　→　FHIR R4／TW Core 留存　→　3 個月複評</p>
     </div>
-    <div class="demo-pill">全程虛構個案・可離線展示</div>
+    <div class="head-row">
+      <button type="button" id="btn-demo" class="btn btn-demo">▶ 上台展示</button>
+      <div class="demo-pill">全程虛構個案・可離線展示</div>
+    </div>
   </header>
 
   <nav class="tabs">
@@ -294,8 +324,34 @@
     </div>
   </div>
 
+  <!-- 個案追蹤時間軸 -->
+  <div id="tl-drawer" class="tl-drawer" hidden>
+    <aside class="tl-panel" aria-label="個案追蹤">
+      <button type="button" id="tl-close" class="tl-x" aria-label="關閉">×</button>
+      <div id="tl-body"></div>
+    </aside>
+  </div>
+
+  <!-- 上台展示模式 -->
+  <div id="demo-card" class="demo-card" hidden>
+    <div class="demo-top">
+      <span id="demo-step" class="demo-step"></span>
+      <button type="button" id="demo-exit" class="demo-exit" aria-label="結束展示">結束 ×</button>
+    </div>
+    <div id="demo-title" class="demo-title"></div>
+    <div id="demo-text" class="demo-text"></div>
+    <div id="demo-qr" class="demo-qr" hidden></div>
+    <div class="demo-nav">
+      <button type="button" id="demo-prev" class="btn">← 上一步</button>
+      <div id="demo-dots" class="demo-dots"></div>
+      <button type="button" id="demo-next" class="btn btn-accent">下一步 →</button>
+    </div>
+    <div class="demo-key">鍵盤 ← → 或簡報筆也能切換</div>
+  </div>
+
   <div id="toast" class="toast"></div>
 
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" defer></script>
   <script src="fhir_engine.js"></script>
   <script src="app.js"></script>
 </body>

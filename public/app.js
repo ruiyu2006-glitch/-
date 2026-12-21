@@ -9,7 +9,7 @@
   "use strict";
 
   const Engine = window.LonelinessFhirEngine;
-  const STORAGE_KEY = "social_frailty_demo_cases_v2";
+  const STORAGE_KEY = "social_frailty_demo_cases_v3";
   const DAY = 86400000;
 
   const PRESETS = {
@@ -67,9 +67,9 @@
     }
   };
 
-  // 虛構追蹤清單：referredAt = 轉介日；prevScore = 前次（介入前）完整總分
+  // 虛構追蹤清單：history = 過去的評估；referredAt = 轉介日；referralStatus = 轉介後狀態
   const DEFAULT_QUEUE = [
-    { ...PRESETS.caseA, authoredAt: "2026-12-10T09:30:00+08:00", referredAt: "2026-12-10T16:00:00+08:00" },
+    { ...PRESETS.caseA, authoredAt: "2026-12-10T09:30:00+08:00", referredAt: "2026-12-10T16:00:00+08:00", referralStatus: "contacted" },
     { ...PRESETS.caseB, authoredAt: "2026-12-11T10:15:00+08:00" },
     { ...PRESETS.caseC, authoredAt: "2026-12-12T14:20:00+08:00" },
     {
@@ -85,9 +85,9 @@
       consent: { discuss: true, referCommunity: true, notifyFamily: true, declineReferral: false },
       followupMonths: 3,
       authoredAt: "2026-12-13T11:00:00+08:00",
-      referredAt: "2026-12-15T10:00:00+08:00",
-      prevScore: 9,
-      prevAt: "2026-09-12T10:00:00+08:00"
+      history: [{ at: "2026-09-12T10:00:00+08:00", score: 9 }],
+      referredAt: "2026-09-14T10:00:00+08:00",
+      referralStatus: "joined"
     },
     {
       caseId: "DEMO-ELDER-005",
@@ -102,8 +102,7 @@
       consent: { discuss: false, referCommunity: false, notifyFamily: false, declineReferral: false },
       followupMonths: 6,
       authoredAt: "2026-12-14T15:10:00+08:00",
-      prevScore: 5,
-      prevAt: "2026-06-10T10:00:00+08:00"
+      history: [{ at: "2026-06-10T10:00:00+08:00", score: 5 }]
     },
     {
       caseId: "DEMO-ELDER-006",
@@ -118,9 +117,12 @@
       consent: { discuss: true, referCommunity: true, notifyFamily: false, declineReferral: false },
       followupMonths: 3,
       authoredAt: "2026-12-15T09:45:00+08:00",
-      referredAt: "2026-12-19T14:00:00+08:00",
-      prevScore: 7,
-      prevAt: "2026-09-15T10:00:00+08:00"
+      history: [
+        { at: "2026-06-15T10:00:00+08:00", score: 8 },
+        { at: "2026-09-15T10:00:00+08:00", score: 7 }
+      ],
+      referredAt: "2026-06-19T14:00:00+08:00",
+      referralStatus: "joined"
     }
   ];
 
@@ -185,6 +187,7 @@
   }
 
   function showToast(msg) {
+    if (document.body.classList.contains("demo-on")) return; // 展示中不跳提示
     const el = $("toast");
     el.textContent = msg;
     el.classList.add("show");
@@ -201,6 +204,37 @@
     base.setMonth(base.getMonth() + (Number(rec.followupMonths) || 3));
     return base;
   }
+
+  // 過去評估：優先看 history，相容舊資料的 prevScore
+  function historyOf(rec) {
+    if (Array.isArray(rec.history) && rec.history.length) return rec.history;
+    if (rec.prevScore != null) return [{ at: rec.prevAt, score: rec.prevScore }];
+    return [];
+  }
+
+  // 前次完整分數
+  function prevOf(rec) {
+    const h = historyOf(rec).filter((x) => x.score != null);
+    return h.length ? h[h.length - 1] : null;
+  }
+
+  // 篩檢到轉介天數：以轉介日前最近一次評估為起點
+  function daysToReferral(rec) {
+    if (!rec.referredAt) return null;
+    const r = new Date(rec.referredAt);
+    const dates = [...historyOf(rec).map((x) => x.at), rec.authoredAt]
+      .filter(Boolean).map((d) => new Date(d)).filter((d) => d <= r);
+    if (!dates.length) return null;
+    return (r - Math.max(...dates)) / DAY;
+  }
+
+  const REF_STATUS = [
+    { key: "pending", label: "待聯絡" },
+    { key: "contacted", label: "已聯絡" },
+    { key: "joined", label: "已參加" },
+    { key: "declined", label: "未參加" }
+  ];
+  const refLabel = (k) => (REF_STATUS.find((x) => x.key === k) || REF_STATUS[0]).label;
 
   function ensureMeasures(rec) {
     if (!Array.isArray(rec.measures)) rec.measures = [];
@@ -493,19 +527,20 @@
       if (idx >= 0) {
         const old = caseQueue[idx];
         const oldEv = Engine.evaluateAssessment(old);
-        // 同一個案再次儲存 = 複評：保留前次完整分數
-        if (oldEv.branch === "complete" && old.authoredAt) {
-          entry.prevScore = oldEv.scoreRounde;
-          entry.prevAt = old.authoredAt;
-        } else if (old.prevScore != null) {
-          entry.prevScore = old.prevScore;
-          entry.prevAt = old.prevAt;
-        }
+        // 同一個案再次儲存 = 複評：前一次評估移入 history
+        const hist = historyOf(old).slice();
+        if (old.authoredAt) hist.push({ at: old.authoredAt, score: oldEv.branch === "complete" ? oldEv.scoreRounde : null });
+        entry.history = hist.slice(-12);
+        delete entry.prevScore;
+        delete entry.prevAt;
+        if (old.referredAt) entry.referredAt = old.referredAt;
+        if (old.referralStatus) entry.referralStatus = old.referralStatus;
         caseQueue[idx] = entry;
       } else {
         caseQueue.unshift(entry);
       }
-      current.authoredAt = entry.authoredAt;
+      if (entry.referredAt && !entry.referralStatus) entry.referralStatus = "pending";
+      current = deepClone(entry);
       saveQueue(entry);
       showToast(`已儲存 ${entry.caseId}（清單共 ${caseQueue.length} 筆）`);
       renderResultPanel();
@@ -584,9 +619,9 @@
     $("kpi-high").textContent = scorable.length ? `${((high.length / scorable.length) * 100).toFixed(1)}%` : "—";
     $("kpi-high-sub").textContent = `${high.length} / ${scorable.length} 位可計分者`;
 
-    const referred = rows.filter((x) => x.rec.referredAt && x.rec.authoredAt);
+    const referred = rows.map((x) => daysToReferral(x.rec)).filter((d) => d != null);
     if (referred.length) {
-      const avg = referred.reduce((s, x) => s + (new Date(x.rec.referredAt) - new Date(x.rec.authoredAt)) / DAY, 0) / referred.length;
+      const avg = referred.reduce((s, d) => s + d, 0) / referred.length;
       $("kpi-days").innerHTML = `${avg.toFixed(1)}<small> 天</small>`;
       $("kpi-days-sub").textContent = `${referred.length} 位已轉介個案平均`;
     } else {
@@ -594,9 +629,9 @@
       $("kpi-days-sub").textContent = "尚無轉介個案";
     }
 
-    const withPrev = complete.filter((x) => x.rec.prevScore != null);
+    const withPrev = complete.filter((x) => prevOf(x.rec));
     if (withPrev.length) {
-      const d = withPrev.reduce((s, x) => s + (x.ev.scoreRounde - x.rec.prevScore), 0) / withPrev.length;
+      const d = withPrev.reduce((s, x) => s + (x.ev.scoreRounde - prevOf(x.rec).score), 0) / withPrev.length;
       $("kpi-delta").innerHTML = `${d > 0 ? "+" : ""}${d.toFixed(1)}<small> 分</small>`;
       $("kpi-delta").className = `kpi-v ${d <= 0 ? "kv-green" : "kv-red"}`;
       $("kpi-delta-sub").textContent = `${withPrev.length} 位有前次分數的複評個案`;
@@ -640,14 +675,17 @@
         : ev.branch === "prorated"
           ? `<strong>${ev.scoreUnrounded.toFixed(1)}</strong> 分（估）`
           : `<strong class="${ev.isHigh ? "s-high" : ""}">${ev.scoreRounde}</strong> / 9`;
-      const delta = (ev.branch === "complete" && rec.prevScore != null)
-        ? `<div class="delta ${ev.scoreRounde - rec.prevScore <= 0 ? "down" : "up"}">前次 ${rec.prevScore} → ${ev.scoreRounde}</div>` : "";
+      const pv = prevOf(rec);
+      const delta = (ev.branch === "complete" && pv)
+        ? `<div class="delta ${ev.scoreRounde - pv.score <= 0 ? "down" : "up"}">前次 ${pv.score} → ${ev.scoreRounde}</div>` : "";
       const tags = trig.length ? trig.map((t) => `<span class="ttag t-${t.key}">${t.label}</span>`).join("") : `<span class="muted">—</span>`;
       const ms = (rec.measures && rec.measures.length) ? rec.measures.join("、") : `<span class="muted">—</span>`;
-      const consent = rec.consent && rec.consent.referCommunity ? "同意轉介" : (rec.consent && rec.consent.declineReferral ? "暫不轉介" : "一般關懷");
+      const consent = rec.referredAt
+        ? `轉介・<span class="rs rs-${rec.referralStatus || "pending"}">${refLabel(rec.referralStatus)}</span>`
+        : (rec.consent && rec.consent.declineReferral ? "暫不轉介" : "一般關懷");
       const rd = recheckDate(rec);
       return `<tr>
-        <td><code>${rec.caseId}</code><div>${rec.displayName}</div></td>
+        <td><button type="button" class="case-link" data-tl="${rec.caseId}"><code>${rec.caseId}</code><span>${rec.displayName}</span></button></td>
         <td>${rec.age} 歲・${rec.gender === "female" ? "女" : rec.gender === "male" ? "男" : "未填"}</td>
         <td>${score}${delta}</td>
         <td>${tags}</td>
@@ -655,6 +693,7 @@
         <td>${consent}</td>
         <td>${fmtDate(rd)}</td>
         <td class="nowrap">
+          <button class="btn btn-sm btn-primary" data-tl="${rec.caseId}">追蹤</button>
           <button class="btn btn-sm" data-open="${rec.caseId}">開啟</button>
           <button class="btn btn-sm" data-fhir="${rec.caseId}">FHIR</button>
         </td>
@@ -672,7 +711,129 @@
     };
     tbody.querySelectorAll("[data-open]").forEach((b) => b.addEventListener("click", () => open(b.dataset.open, "tab-workbench")));
     tbody.querySelectorAll("[data-fhir]").forEach((b) => b.addEventListener("click", () => open(b.dataset.fhir, "tab-fhir")));
+    tbody.querySelectorAll("[data-tl]").forEach((b) => b.addEventListener("click", () => openTimeline(b.dataset.tl)));
   }
+
+  /* ---------------- 個案追蹤時間軸 ---------------- */
+  let tlCaseId = null;
+
+  function trendSvg(points) {
+    // points: [{at, score}]，score 3–9；null 畫成空心點
+    const W = 440, H = 180, L = 30, R = 34, T = 22, B = 30;
+    const n = points.length;
+    const x = (i) => (n === 1 ? (L + W - R) / 2 : L + 16 + (i * (W - L - R - 32)) / (n - 1));
+    const y = (v) => T + ((9 - v) * (H - T - B)) / 6;
+    const grid = [3, 6, 9].map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="${v === 6 ? "tl-cut" : "tl-grid"}"/><text x="${L - 8}" y="${y(v) + 4}" class="tl-ax" text-anchor="end">${v}</text>`).join("");
+    const valid = points.map((p, i) => ({ ...p, i })).filter((p) => p.score != null);
+    const line = valid.length > 1 ? `<polyline class="tl-line" points="${valid.map((p) => `${x(p.i)},${y(p.score)}`).join(" ")}"/>` : "";
+    const dots = points.map((p, i) => p.score == null
+      ? `<circle cx="${x(i)}" cy="${y(3)}" r="6" class="tl-dot tl-na"/><text x="${x(i)}" y="${y(3) - 12}" class="tl-val" text-anchor="middle">—</text>`
+      : `<circle cx="${x(i)}" cy="${y(p.score)}" r="${i === n - 1 ? 9 : 7}" class="tl-dot ${p.score >= 6 ? "tl-hi" : "tl-lo"}"/><text x="${x(i)}" y="${y(p.score) - 15}" class="tl-val" text-anchor="middle">${p.score}</text>`).join("");
+    const labels = points.map((p, i) => `<text x="${x(i)}" y="${H - 6}" class="tl-ax" text-anchor="middle">${fmtDate(p.at).slice(2)}</text>`).join("");
+    return `<svg viewBox="0 0 ${W} ${H}" class="tl-chart" role="img" aria-label="孤獨分數變化">${grid}<text x="${W - R + 4}" y="${y(6) + 4}" class="tl-cutlbl">≥6</text>${line}${dots}${labels}</svg>`;
+  }
+
+  function openTimeline(id) {
+    const rec = caseQueue.find((c) => c.caseId === id);
+    if (!rec) return;
+    tlCaseId = id;
+    const ev = Engine.evaluateAssessment(rec);
+    const trig = Engine.evaluateTriggers(ev);
+    const nowScore = ev.branch === "complete" ? ev.scoreRounde : null;
+    const points = [...historyOf(rec), { at: rec.authoredAt, score: nowScore }];
+
+    const events = points.map((p, i) => {
+      const prev = i > 0 ? points[i - 1].score : null;
+      const d = p.score != null && prev != null ? p.score - prev : null;
+      const isNow = i === points.length - 1;
+      return {
+        at: p.at,
+        kind: i === 0 ? "first" : "recheck",
+        title: i === 0 ? "初評" : `第 ${i} 次複評`,
+        body: p.score == null
+          ? (isNow && ev.branch === "prorated" ? `2/3 題，估分 ${ev.scoreUnrounded.toFixed(1)}` : "有效作答不足，不計分")
+          : `${p.score} 分${d != null ? `（${d > 0 ? "+" : ""}${d}）` : ""}${p.score >= 6 ? "・達 ≥6 分" : ""}`,
+        tone: p.score != null && p.score >= 6 ? "hi" : ""
+      };
+    });
+    if (rec.referredAt) {
+      events.push({
+        at: rec.referredAt, kind: "refer", title: "轉介社區資源",
+        body: `${rec.measures && rec.measures.length ? rec.measures.join("、") : "未選措施"}・${refLabel(rec.referralStatus)}`,
+        tone: "refer"
+      });
+    }
+    events.sort((a, b) => new Date(a.at) - new Date(b.at));
+    const due = recheckDate(rec);
+    events.push({ at: due.toISOString(), kind: "due", title: "預定複評", body: `約 ${rec.followupMonths || 3} 個月後`, tone: "due" });
+
+    const pv = prevOf(rec);
+    const change = nowScore != null && pv ? nowScore - pv.score : null;
+    const gender = rec.gender === "female" ? "女" : rec.gender === "male" ? "男" : "未填";
+
+    $("tl-body").innerHTML = `
+      <div class="tl-head">
+        <div>
+          <code>${rec.caseId}</code>
+          <h2>${rec.displayName}</h2>
+          <div class="tl-meta">${rec.age} 歲・${gender}${rec.livingNote ? "・" + rec.livingNote : ""}</div>
+          <div class="tl-tags">${trig.map((t) => `<span class="ttag t-${t.key}">${t.label}</span>`).join("")}</div>
+        </div>
+        <div class="tl-change ${change == null ? "" : change <= 0 ? "down" : "up"}">
+          <div class="tl-change-v">${change == null ? "—" : `${change > 0 ? "+" : ""}${change}`}</div>
+          <div class="tl-change-l">${change == null ? "尚無可比較分數" : "與前次相比（分）"}</div>
+        </div>
+      </div>
+      <div class="tl-sec">分數變化 <span class="hint">${points.length} 次評估</span></div>
+      ${trendSvg(points)}
+      ${rec.referredAt ? `
+      <div class="tl-sec">轉介後狀態 <span class="hint">據點人員更新</span></div>
+      <div class="tl-status">${REF_STATUS.map((s) => `<button type="button" class="chip-btn ${(rec.referralStatus || "pending") === s.key ? "on" : ""}" data-rs="${s.key}">${s.label}</button>`).join("")}</div>` : ""}
+      <div class="tl-sec">追蹤歷程</div>
+      <ol class="tl-list">
+        ${events.map((e) => `<li class="tl-ev tl-${e.kind} ${e.tone ? "tone-" + e.tone : ""}">
+          <div class="tl-date">${fmtDate(e.at)}</div>
+          <div class="tl-ttl">${e.title}</div>
+          <div class="tl-txt">${e.body}</div>
+        </li>`).join("")}
+      </ol>
+      <button type="button" class="btn btn-primary tl-go" id="tl-recheck">開啟此個案進行複評 →</button>`;
+
+    $("tl-body").querySelectorAll("[data-rs]").forEach((b) => b.addEventListener("click", () => {
+      rec.referralStatus = b.dataset.rs;
+      saveQueue(rec);
+      renderDashboard();
+      openTimeline(id);
+      showToast(`${rec.caseId} 轉介狀態：${refLabel(rec.referralStatus)}`);
+    }));
+    $("tl-recheck").addEventListener("click", () => {
+      closeTimeline();
+      current = deepClone(rec);
+      ensureMeasures(current);
+      syncFormFromState();
+      renderAllWorkbench();
+      document.querySelector('[data-tab="tab-workbench"]').click();
+      showToast("修改答案後按「儲存」，就會記成一次複評");
+    });
+
+    const dr = $("tl-drawer");
+    dr.hidden = false;
+    requestAnimationFrame(() => dr.classList.add("open"));
+  }
+
+  function closeTimeline() {
+    const dr = $("tl-drawer");
+    dr.classList.remove("open");
+    setTimeout(() => { if (!tlCaseId) dr.hidden = true; }, 220);
+    tlCaseId = null;
+  }
+
+  function bindTimeline() {
+    $("tl-close").addEventListener("click", closeTimeline);
+    $("tl-drawer").addEventListener("click", (e) => { if (e.target.id === "tl-drawer") closeTimeline(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && tlCaseId) closeTimeline(); });
+  }
+
 
   /* ---------------- FHIR ---------------- */
   function renderFhirTab() {
@@ -747,15 +908,189 @@
     });
   }
 
+
+  /* ---------------- 上台展示模式 ---------------- */
+  const siteUrl = () => (/^https?:$/.test(location.protocol) ? location.origin + "/" : "");
+
+  function goTab(tab) {
+    document.querySelector(`[data-tab="${tab}"]`).click();
+  }
+  function loadPreset(key) {
+    document.querySelector(`[data-preset="${key}"]`).click();
+  }
+  function resetOverlays() {
+    if (!$("elder-overlay").hidden) closeElder();
+    if (tlCaseId) closeTimeline();
+  }
+
+  const DEMO_STEPS = [
+    {
+      title: "三題分流照護系統",
+      text: "社區長者用三題孤獨量表初篩，系統依每一題的答案分流照護、以 FHIR 格式留存，約 3 個月後複評。以下用虛構個案走一遍。",
+      run: () => { goTab("tab-workbench"); loadPreset("caseA"); },
+      target: ".topbar", qr: true
+    },
+    {
+      title: "01 使用流程",
+      text: "上方四步驟對應我們的照護方案：使用者填答 → 判斷觸發條件 → 選定措施 → 後續處理，畫面會隨作答即時更新。",
+      run: () => { goTab("tab-workbench"); loadPreset("caseA"); },
+      target: "#flow"
+    },
+    {
+      title: "個案 A：三題完整 7 分",
+      text: "王美玉 78 歲（虛構），三題都有回答，總分 7 分，達到 ≥6 的篩檢提示。分數只是初篩，不作診斷。",
+      run: () => { goTab("tab-workbench"); loadPreset("caseA"); },
+      target: "#score-hero"
+    },
+    {
+      title: "02 觸發條件",
+      text: "三條規則：總分 ≥6 啟動照護；任一題答「常常」進一步關懷；有效作答少於 2 題轉人工追蹤。A 同時亮起前兩條。",
+      run: () => { goTab("tab-workbench"); loadPreset("caseA"); },
+      target: "#trigger-host"
+    },
+    {
+      title: "03 依單題類型分流",
+      text: "缺乏陪伴 → 穩定陪伴；覺得被排除 → 促進融入；與他人隔絕 → 重建連結。工作人員和長者討論後勾選措施。",
+      run: () => { goTab("tab-workbench"); loadPreset("caseA"); },
+      target: "#pathway-host"
+    },
+    {
+      title: "04 尊重本人意願",
+      text: "轉介或通知家屬前，先確認長者本人同意；沒有同意就不會產生轉介單。系統同時排好約 3 個月後的複評日期。",
+      run: () => { goTab("tab-workbench"); loadPreset("caseA"); },
+      target: ".workbench-grid > .panel:nth-child(3)"
+    },
+    {
+      title: "長者自填模式",
+      text: "大字、一題一頁、只有三個選項，長者可以自己點，填完交給據點人員一起看結果。",
+      run: () => { goTab("tab-workbench"); loadPreset("caseA"); if ($("elder-overlay").hidden) openElder(); },
+      target: null, side: "left"
+    },
+    {
+      title: "個案 B：只答兩題",
+      text: "陳建國 74 歲（虛構）有一題沒回答。答滿 2 題時依比例估分（4.5 分），標示為估分，不當成完整分數。",
+      run: () => { goTab("tab-workbench"); loadPreset("caseB"); },
+      target: "#score-hero"
+    },
+    {
+      title: "個案 C：婉拒作答",
+      text: "林阿嬤 83 歲（虛構）婉拒作答。缺答不等於不孤獨，所以不補 0 分，而是轉人工追蹤。",
+      run: () => { goTab("tab-workbench"); loadPreset("caseC"); },
+      target: "#trigger-host"
+    },
+    {
+      title: "據點追蹤：評估指標",
+      text: "依我們的評估方式計算：量表完成率、篩檢到轉介時間、介入後的分數變化。數字來自虛構個案。",
+      run: () => { goTab("tab-dashboard"); },
+      target: ".kpi-grid"
+    },
+    {
+      title: "個案追蹤時間軸",
+      text: "點開個案可以看每次評估的分數走勢、轉介後有沒有參加，以及下一次複評日期。",
+      run: () => { goTab("tab-dashboard"); openTimeline("DEMO-ELDER-006"); },
+      target: null, side: "left"
+    },
+    {
+      title: "FHIR 標準格式",
+      text: "結果轉成 HL7 FHIR R4 格式，並送到公開的 HAPI 驗證伺服器檢查，確認可以和醫院系統交換。",
+      run: () => {
+        goTab("tab-workbench"); loadPreset("caseA"); goTab("tab-fhir");
+        const b = $("btn-live-validate");
+        if (b && siteUrl() && $("val-output").style.display === "none") b.click();
+      },
+      target: "#tab-fhir .panel"
+    },
+    {
+      title: "謝謝聆聽",
+      text: "掃描 QR code 就能在手機上試用。全程使用虛構個案，請勿輸入真實個資。",
+      run: () => { goTab("tab-workbench"); loadPreset("caseA"); },
+      target: null, qr: true, side: "center"
+    }
+  ];
+
+  let demoIdx = -1;
+
+  function renderQr() {
+    const box = $("demo-qr");
+    const url = siteUrl();
+    if (!url) { box.hidden = true; return; }
+    box.hidden = false;
+    if (typeof window.qrcode === "function") {
+      const q = window.qrcode(0, "M");
+      q.addData(url);
+      q.make();
+      box.innerHTML = `${q.createSvgTag({ cellSize: 4, margin: 2, scalable: true })}<div class="demo-url">${url}</div>`;
+    } else {
+      box.innerHTML = `<div class="demo-url">${url}</div>`;
+    }
+  }
+
+  function showDemo(i) {
+    demoIdx = Math.max(0, Math.min(DEMO_STEPS.length - 1, i));
+    const st = DEMO_STEPS[demoIdx];
+    document.querySelectorAll(".demo-focus").forEach((el) => el.classList.remove("demo-focus"));
+    resetOverlays();
+    st.run();
+    const card = $("demo-card");
+    card.dataset.side = st.side || "right";
+    $("demo-step").textContent = `${demoIdx + 1} / ${DEMO_STEPS.length}`;
+    $("demo-title").textContent = st.title;
+    $("demo-text").textContent = st.text;
+    $("demo-dots").innerHTML = DEMO_STEPS.map((_, k) => `<span class="${k === demoIdx ? "on" : ""}"></span>`).join("");
+    $("demo-prev").disabled = demoIdx === 0;
+    $("demo-next").textContent = demoIdx === DEMO_STEPS.length - 1 ? "結束展示" : "下一步 →";
+    if (st.qr) renderQr(); else $("demo-qr").hidden = true;
+    if (st.target) {
+      const el = document.querySelector(st.target);
+      if (el) {
+        el.classList.add("demo-focus");
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    } else {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+    document.body.classList.toggle("demo-dim", Boolean(st.target));
+  }
+
+  function startDemo() {
+    $("demo-card").hidden = false;
+    document.body.classList.add("demo-on");
+    showDemo(0);
+  }
+
+  function endDemo() {
+    document.querySelectorAll(".demo-focus").forEach((el) => el.classList.remove("demo-focus"));
+    document.body.classList.remove("demo-on", "demo-dim");
+    $("demo-card").hidden = true;
+    resetOverlays();
+    demoIdx = -1;
+  }
+
+  function bindDemo() {
+    $("btn-demo").addEventListener("click", startDemo);
+    $("demo-exit").addEventListener("click", endDemo);
+    $("demo-prev").addEventListener("click", () => showDemo(demoIdx - 1));
+    $("demo-next").addEventListener("click", () => (demoIdx === DEMO_STEPS.length - 1 ? endDemo() : showDemo(demoIdx + 1)));
+    document.addEventListener("keydown", (e) => {
+      if (demoIdx < 0) return;
+      if (["ArrowRight", "PageDown", " "].includes(e.key)) { e.preventDefault(); $("demo-next").click(); }
+      else if (["ArrowLeft", "PageUp"].includes(e.key)) { e.preventDefault(); if (demoIdx > 0) showDemo(demoIdx - 1); }
+      else if (e.key === "Escape") { e.preventDefault(); endDemo(); }
+    }, true);
+    if (new URLSearchParams(location.search).has("demo")) startDemo();
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     initTabs();
     syncFormFromState();
     bindWorkbenchInputs();
     bindElder();
+    bindTimeline();
     bindDashboardAndFhirActions();
     renderAllWorkbench();
     renderDashboard();
     renderFhirTab();
+    bindDemo();
     initStorage().then(() => {
       renderDashboard();
       const pill = document.querySelector(".demo-pill");

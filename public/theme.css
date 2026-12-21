@@ -1,0 +1,156 @@
+/* 社區溫度主題：可可蜂蜜色帶、圓角大卡、社區插畫裝飾 */
+@import url("https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap");
+
+:root {
+  --band: #4a3024;       /* 色帶主色 */
+  --band-2: #5d3d2e;     /* 插畫用：比色帶亮一階 */
+  --band-text: #ead8c6;  /* 色帶上的次要文字 */
+  --sun: #f2b443;        /* 強調色 */
+  --sun-soft: #fbe6bd;
+  --leaf: #7d9a6a;
+  --paper: #fbf4ea;
+  --ink: #2b1d16;
+  --grey: #6f625a;
+  --rule: #eadfd2;
+  --card: #fffdf9;
+  --navy: var(--band);
+  --navy-soft: #f4e9dd;
+  --red: #c4432f;
+  --red-soft: #fbe5df;
+  --green: #4d7a4f;
+  --green-soft: #e8f0e2;
+  --amber: #a46a06;
+  --amber-soft: #fdefcd;
+  --serif: "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+  --sans: "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+}
+
+body { background: var(--paper); }
+
+/* ---------- 色帶 ---------- */
+.topbar {
+  background: var(--band);
+  color: #fff;
+  border: 0;
+  padding: 34px 40px 30px;
+  position: relative;
+  overflow: hidden;
+  min-height: 170px;
+}
+.topbar::after {
+  content: "";
+  position: absolute;
+  right: 70px; top: -70px;
+  width: 210px; height: 210px;
+  border-radius: 50%;
+  background: var(--sun);
+}
+.skyline { display: block; position: absolute; right: 0; bottom: 0; width: min(640px, 55%); height: 110px; z-index: 1; }
+.sk { fill: var(--band-2); }
+.sk .sk-win { fill: var(--sun); opacity: .75; }
+.topbar > div, .demo-pill { position: relative; z-index: 2; }
+.eyebrow { color: var(--sun); letter-spacing: .06em; }
+.topbar h1 { font-size: 40px; font-weight: 900; letter-spacing: .02em; }
+.topbar .sub { color: var(--band-text); font-size: 14px; }
+.demo-pill { background: var(--paper); color: var(--band); border-color: var(--paper); align-self: flex-start; }
+
+.tabs { background: var(--band); border: 0; padding: 0 40px; gap: 6px; }
+.tab-btn { color: var(--band-text); border: 0; border-radius: 14px 14px 0 0; padding: 13px 20px; margin: 0; }
+.tab-btn:hover { color: #fff; }
+.tab-btn.active { background: var(--paper); color: var(--ink); }
+.tab-no { color: var(--sun); opacity: .7; font-family: var(--sans); font-weight: 900; }
+.tab-btn.active .tab-no { color: var(--red); opacity: 1; }
+
+/* ---------- 兩側裝飾 ---------- */
+.deco { display: block; }
+.deco svg { position: fixed; z-index: 0; pointer-events: none; }
+.deco-l { left: -60px; bottom: -40px; width: 300px; }
+.deco-r { right: -50px; top: 300px; width: 250px; }
+.d-blob { fill: var(--sun-soft); }
+.d-blob2 { fill: var(--navy-soft); }
+.d-dots { fill: var(--band); opacity: .22; }
+.d-leaf path { fill: none; stroke: var(--leaf); stroke-width: 4; stroke-linecap: round; }
+.d-leaf path + path { fill: var(--leaf); opacity: .55; stroke: none; }
+.d-ring circle { fill: none; stroke: var(--sun); stroke-width: 6; }
+.d-cup path { fill: none; stroke: var(--band); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; opacity: .35; }
+.container { position: relative; z-index: 1; padding: 26px 40px 48px; }
+
+/* ---------- 元件 ---------- */
+.panel {
+  border: 0;
+  border-radius: 22px;
+  padding: 22px 24px 24px;
+  background: var(--card);
+  box-shadow: 0 2px 0 rgba(60,35,20,.05), 0 14px 34px -20px rgba(60,35,20,.4);
+}
+.panel-head h2 { font-size: 20px; font-weight: 900; }
+.score-hero { border-radius: 18px; padding: 18px 20px; }
+.score-num { font-size: 60px; font-weight: 900; letter-spacing: -.02em; }
+.flow { border: 0; gap: 10px; margin-bottom: 20px; }
+.flow-step { background: var(--card); border-radius: 18px; padding: 14px 18px; box-shadow: 0 10px 26px -20px rgba(60,35,20,.5); }
+.flow-step + .flow-step { border-left: 0; }
+.flow-step + .flow-step::before { display: none; }
+.flow-no {
+  display: inline-grid; place-items: center;
+  width: 34px; height: 34px; border-radius: 50%;
+  background: var(--navy-soft); color: var(--band);
+  font-size: 15px; font-weight: 900;
+}
+.flow-step.done .flow-no { background: var(--band); color: var(--sun); }
+.flow-step.alert .flow-no { background: var(--red); color: #fff; }
+.flow-name { font-size: 16px; font-weight: 900; }
+
+.kpi-grid { border: 0; gap: 14px; }
+.kpi-card { background: var(--card); border-radius: 20px; padding: 18px 22px; box-shadow: 0 10px 26px -20px rgba(60,35,20,.5); }
+.kpi-card + .kpi-card { border-left: 0; }
+.kpi-card:first-child { background: var(--band); }
+.kpi-card:first-child .kpi-l, .kpi-card:first-child .kpi-s { color: var(--band-text); }
+.kpi-card:first-child .kpi-v { color: var(--sun); }
+.kpi-v { font-size: 46px; font-weight: 900; letter-spacing: -.02em; color: var(--band); }
+
+.btn, .chip-btn, .opt-btn { border-radius: 999px; }
+.opt-btn { padding: 10px 4px; font-size: 14px; }
+.btn-primary { background: var(--band); border-color: var(--band); }
+.btn-primary:hover { filter: brightness(1.15); background: var(--band); }
+.btn-accent { background: var(--sun); border-color: var(--sun); color: var(--ink); }
+.btn-accent:hover { filter: brightness(.95); background: var(--sun); }
+.chip-btn.on { background: var(--band); border-color: var(--band); }
+.path-card { border-radius: 16px; }
+.path-dir { font-size: 17px; font-weight: 900; color: var(--band); }
+.trigger { border-radius: 14px; }
+.t-followup.on { background: var(--band); border-color: var(--band); }
+.ttag.t-followup { background: var(--band); }
+.field input, .field select { border-radius: 12px; padding: 9px 12px; }
+.tbl th { border-bottom: 2px solid var(--band); }
+.tbl tr:hover td { background: var(--navy-soft); }
+.hero-absent, .opt-btn.sel-none, .lock-closed, .bar-track { background: #f2ebe2; }
+.bar-track { height: 14px; border-radius: 7px; }
+.bar-fill { background: var(--band); }
+.elder-card { border-radius: 28px; background: var(--paper); }
+.elder-q { font-weight: 900; font-size: 42px; }
+.elder-opt { border-radius: 22px; }
+
+@media (max-width: 1000px) {
+  .deco { display: none; }
+  .skyline { opacity: .5; }
+}
+
+/* 版面微調：標籤放標題下、內容收窄讓兩側裝飾露出 */
+.topbar { display: block; }
+.demo-pill { display: inline-block; margin-top: 12px; }
+.container { max-width: 1260px; margin: 0 auto; }
+.deco-l { left: -30px; bottom: -20px; width: 320px; }
+.deco-r { right: -20px; top: 260px; width: 260px; }
+
+@media (max-width: 600px) {
+  .topbar { padding: 22px 18px 20px; min-height: 0; }
+  .topbar::after { width: 130px; height: 130px; right: -30px; top: -50px; }
+  .topbar h1 { font-size: 28px; }
+  .topbar .sub { font-size: 12.5px; }
+  .tabs { padding: 0 10px; overflow-x: auto; gap: 2px; }
+  .tab-btn { padding: 11px 12px; white-space: nowrap; font-size: 13.5px; }
+  .container { padding: 18px 14px 40px; }
+  .panel { padding: 18px 16px; border-radius: 18px; }
+  .flow { grid-template-columns: 1fr 1fr; }
+  .score-num { font-size: 48px; }
+}
